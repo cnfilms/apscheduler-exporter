@@ -101,15 +101,23 @@ class APSchedulerExporter:
             logger.debug(f"Job metrics skiped for {event.job_id}")
             return
         if event.job_id not in self._jobs_cache:
-            job = self.scheduler.get_job(event.job_id)
             self._jobs_cache[event.job_id] = {
-                "job_name": job.name if job else self._job_name_extractor(event.job_id),
+                "job_name": self._get_job_name(event.job_id),
                 "start_time": time.time(),
             }
 
     def _on_job_terminated(self, event: JobExecutionEvent):
         if self._ignored_job(event.job_id):
             logger.debug(f"Job metrics skiped for {event.job_id}")
+            return
+        if event.code == EVENT_JOB_MISSED:
+            # A missed run is submitted but never executed: it has no
+            # execution duration to record.
+            job_data = self._jobs_cache.pop(event.job_id, None)
+            job_name = (
+                job_data["job_name"] if job_data else self._get_job_name(event.job_id)
+            )
+            self.event_job_metrics[EVENT_JOB_MISSED].labels(job_name=job_name).inc()
             return
         if job_data := self._jobs_cache.get(event.job_id):
             self.event_job_metrics[event.code].labels(
@@ -124,6 +132,10 @@ class APSchedulerExporter:
             )
 
             del self._jobs_cache[event.job_id]
+
+    def _get_job_name(self, job_id: str) -> str:
+        job = self.scheduler.get_job(job_id)
+        return job.name if job else self._job_name_extractor(job_id)
 
     def _ignored_job(self, job_id: str) -> bool:
         return job_id.startswith("_") or job_id in self.excluded_jobs_by_id
