@@ -3,7 +3,6 @@ import time
 from typing import Callable, Optional
 
 from apscheduler.events import (
-    EVENT_JOB_ADDED,
     EVENT_JOB_ERROR,
     EVENT_JOB_EXECUTED,
     EVENT_JOB_MISSED,
@@ -88,9 +87,7 @@ class APSchedulerExporter:
             registry=self.registry,
         )
 
-        self.scheduler.add_listener(
-            self._on_job_started, EVENT_JOB_ADDED | EVENT_JOB_SUBMITTED
-        )
+        self.scheduler.add_listener(self._on_job_started, EVENT_JOB_SUBMITTED)
         self.scheduler.add_listener(
             self._on_job_terminated,
             EVENT_JOB_EXECUTED | EVENT_JOB_ERROR | EVENT_JOB_MISSED,
@@ -100,11 +97,10 @@ class APSchedulerExporter:
         if self._ignored_job(event.job_id):
             logger.debug(f"Job metrics skiped for {event.job_id}")
             return
-        if event.job_id not in self._jobs_cache:
-            self._jobs_cache[event.job_id] = {
-                "job_name": self._get_job_name(event.job_id),
-                "start_time": time.time(),
-            }
+        self._jobs_cache[event.job_id] = {
+            "job_name": self._get_job_name(event.job_id),
+            "start_time": time.time(),
+        }
 
     def _on_job_terminated(self, event: JobExecutionEvent):
         if self._ignored_job(event.job_id):
