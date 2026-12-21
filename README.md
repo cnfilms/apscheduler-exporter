@@ -22,12 +22,14 @@ scheduler_exporter.start_http_server()
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler_metrics import APSchedulerExporter
 
+
 def task():
     pass
 
+
 scheduler = BackgroundScheduler()
 
-scheduler.add_job(task, 'interval', seconds=10, id='_your_task')
+scheduler.add_job(task, "interval", seconds=10, id="_your_task")
 
 scheduler_exporter = APSchedulerExporter(scheduler=scheduler)
 scheduler_exporter.start_http_server()
@@ -37,14 +39,18 @@ scheduler_exporter.start_http_server()
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler_metrics import APSchedulerExporter
 
+
 def task():
     pass
 
+
 scheduler = BackgroundScheduler()
 
-scheduler.add_job(task, 'interval', seconds=10, id='your_task')
+scheduler.add_job(task, "interval", seconds=10, id="your_task")
 
-scheduler_exporter = APSchedulerExporter(scheduler=scheduler, excluded_jobs_by_id=['your_task'])
+scheduler_exporter = APSchedulerExporter(
+    scheduler=scheduler, excluded_jobs_by_id=["your_task"]
+)
 scheduler_exporter.start_http_server()
 ```
 
