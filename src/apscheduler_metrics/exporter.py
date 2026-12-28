@@ -3,7 +3,6 @@ import time
 from typing import Callable, Optional
 
 from apscheduler.events import (
-    EVENT_JOB_ADDED,
     EVENT_JOB_ERROR,
     EVENT_JOB_EXECUTED,
     EVENT_JOB_MISSED,
@@ -88,42 +87,49 @@ class APSchedulerExporter:
             registry=self.registry,
         )
 
+        self.scheduler.add_listener(self._on_job_started, EVENT_JOB_SUBMITTED)
         self.scheduler.add_listener(
-            self._on_job_started, EVENT_JOB_ADDED | EVENT_JOB_SUBMITTED
+            self._on_job_terminated, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR
         )
-        self.scheduler.add_listener(
-            self._on_job_terminated,
-            EVENT_JOB_EXECUTED | EVENT_JOB_ERROR | EVENT_JOB_MISSED,
-        )
+        self.scheduler.add_listener(self._on_job_missed, EVENT_JOB_MISSED)
 
     def _on_job_started(self, event: JobSubmissionEvent):
         if self._ignored_job(event.job_id):
             logger.debug(f"Job metrics skiped for {event.job_id}")
             return
-        if event.job_id not in self._jobs_cache:
-            job = self.scheduler.get_job(event.job_id)
-            self._jobs_cache[event.job_id] = {
-                "job_name": job.name if job else self._job_name_extractor(event.job_id),
-                "start_time": time.time(),
-            }
+        self._jobs_cache[event.job_id] = {
+            "job_name": self._get_job_name(event.job_id),
+            "start_time": time.time(),
+        }
 
     def _on_job_terminated(self, event: JobExecutionEvent):
         if self._ignored_job(event.job_id):
             logger.debug(f"Job metrics skiped for {event.job_id}")
             return
-        if job_data := self._jobs_cache.get(event.job_id):
-            self.event_job_metrics[event.code].labels(
-                job_name=job_data["job_name"]
-            ).inc()
-            duration = time.time() - job_data["start_time"]
-            self.last_job_duration_metrics.labels(job_name=job_data["job_name"]).set(
-                duration
-            )
-            self.job_duration_summary.labels(job_name=job_data["job_name"]).observe(
-                duration
-            )
+        job_name = self._resolve_job_name(event.job_id)
+        job_data = self._jobs_cache.pop(event.job_id, None)
+        self.event_job_metrics[event.code].labels(job_name=job_name).inc()
+        if job_data is None:
+            return
+        duration = time.time() - job_data["start_time"]
+        self.last_job_duration_metrics.labels(job_name=job_name).set(duration)
+        self.job_duration_summary.labels(job_name=job_name).observe(duration)
 
-            del self._jobs_cache[event.job_id]
+    def _on_job_missed(self, event: JobExecutionEvent):
+        if self._ignored_job(event.job_id):
+            logger.debug(f"Job metrics skiped for {event.job_id}")
+            return
+        job_name = self._resolve_job_name(event.job_id)
+        self.event_job_metrics[EVENT_JOB_MISSED].labels(job_name=job_name).inc()
+
+    def _resolve_job_name(self, job_id: str) -> str:
+        if job_data := self._jobs_cache.get(job_id):
+            return job_data["job_name"]
+        return self._get_job_name(job_id)
+
+    def _get_job_name(self, job_id: str) -> str:
+        job = self.scheduler.get_job(job_id)
+        return job.name if job else self._job_name_extractor(job_id)
 
     def _ignored_job(self, job_id: str) -> bool:
         return job_id.startswith("_") or job_id in self.excluded_jobs_by_id
