@@ -3,6 +3,8 @@ name = "apscheduler-exporter"
 version = "0.2.3"
 description = "A Prometheus exporter for APScheduler metrics"
 readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 authors = [
     { name = "CNFilms", email = "technique@cinego.net" }
 ]
@@ -38,5 +40,5 @@ module = ["apscheduler.*"]
 follow_untyped_imports = true
 
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
